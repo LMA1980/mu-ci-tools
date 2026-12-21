@@ -20,7 +20,7 @@ tasks:
 
   audit-task:
     tool: "cargo-audit"
-    args: []
+    args: ["--db", "/var/lib/mu-ci-worker/.cargo/advisory-db"]
     timeout_seconds: 180
     sandbox_profile: "default_ci"
 

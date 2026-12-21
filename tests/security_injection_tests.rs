@@ -425,7 +425,7 @@ fn test_cargo_audit_adapter() {
             OsString::from("cargo"),
             OsString::from("audit"),
             OsString::from("--db"),
-            OsString::from("/var/lib/action-runner/.cargo/advisory-db"),
+            OsString::from("/var/lib/mu-ci-worker/.cargo/advisory-db"),
             OsString::from("--no-fetch"),
             OsString::from("--deny"),
             OsString::from("warnings"),
@@ -437,7 +437,7 @@ fn test_cargo_audit_adapter() {
         "cargo-audit",
         [
             "--db",
-            "/var/lib/action-runner/.cargo/advisory-db",
+            "/var/lib/mu-ci-worker/.cargo/advisory-db",
             "--no-fetch",
             "--json",
             "--file",
@@ -452,7 +452,7 @@ fn test_cargo_audit_adapter() {
             OsString::from("cargo"),
             OsString::from("audit"),
             OsString::from("--db"),
-            OsString::from("/var/lib/action-runner/.cargo/advisory-db"),
+            OsString::from("/var/lib/mu-ci-worker/.cargo/advisory-db"),
             OsString::from("--no-fetch"),
             OsString::from("--json"),
             OsString::from("--file"),
@@ -467,10 +467,33 @@ fn test_cargo_audit_adapter() {
         profile.readable_dirs,
         vec![
             ".".to_string(),
-            "/var/lib/action-runner/.cargo/advisory-db".to_string()
+            "/var/lib/mu-ci-worker/.cargo/advisory-db".to_string()
         ]
     );
     assert_eq!(profile.exec_binaries, vec!["cargo", "cargo-audit"]);
+
+    // Explicit CARGO_HOME env override resolves advisory-db beneath it
+    let mut env_inv = ToolInvocation::new("cargo-audit", ["--deny", "warnings"]);
+    env_inv
+        .env_vars
+        .insert("CARGO_HOME".to_string(), "/custom/cargo/".to_string());
+    let argv_env = adapter.build_argv(&env_inv).expect("build env argv");
+    assert_eq!(
+        argv_env,
+        vec![
+            OsString::from("cargo"),
+            OsString::from("audit"),
+            OsString::from("--db"),
+            OsString::from("/custom/cargo/advisory-db"),
+            OsString::from("--no-fetch"),
+            OsString::from("--deny"),
+            OsString::from("warnings"),
+        ]
+    );
+    assert_eq!(
+        adapter.sandbox_profile(&env_inv).readable_dirs,
+        vec![".".to_string(), "/custom/cargo/advisory-db".to_string()]
+    );
 }
 
 #[test]
@@ -572,10 +595,7 @@ fn test_cargo_miri_adapter() {
     let profile = adapter.sandbox_profile(&inv1);
     assert_eq!(
         profile.readable_dirs,
-        vec![
-            ".".to_string(),
-            "/var/lib/action-runner/.rustup".to_string()
-        ]
+        vec![".".to_string(), "/var/lib/mu-ci-worker/.rustup".to_string()]
     );
     assert_eq!(
         profile.exec_binaries,
@@ -835,7 +855,7 @@ fn test_mdformat_adapter() {
     assert!(profile_check.writable_dirs.is_empty());
     assert_eq!(
         profile_check.readable_dirs,
-        vec![".".to_string(), "/var/lib/action-runner/.local".to_string()]
+        vec![".".to_string(), "/var/lib/mu-ci-worker/.local".to_string()]
     );
     assert_eq!(profile_check.exec_binaries, vec!["mdformat", "python3"]);
     assert_eq!(profile_check.required_memlock_kb, 32_768);

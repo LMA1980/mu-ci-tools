@@ -700,3 +700,19 @@ pub(crate) fn parse_bench_results(
         benchmarks,
     })
 }
+
+/// Resolves a worker service-account state subpath, preferring the canonical
+/// `/var/lib/mu-ci-worker/<subpath>` root and falling back to legacy
+/// `/var/lib/action-runner/<subpath>` only when only the legacy path exists.
+#[must_use]
+pub(crate) fn resolve_worker_state_subpath(subpath: &str) -> String {
+    let canonical = format!("/var/lib/mu-ci-worker/{subpath}");
+    #[cfg(not(miri))]
+    {
+        let legacy = format!("/var/lib/action-runner/{subpath}");
+        if !std::path::Path::new(&canonical).exists() && std::path::Path::new(&legacy).exists() {
+            return legacy;
+        }
+    }
+    canonical
+}

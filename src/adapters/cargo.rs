@@ -7,7 +7,7 @@ use crate::adapter::{
 };
 use crate::adapters::common::{
     count_occurrences, parse_bench_results, parse_coverage_pct, parse_flag_value,
-    parse_test_results, split_dash_dash,
+    parse_test_results, resolve_worker_state_subpath, split_dash_dash,
 };
 use crate::error::{MetricParseError, ToolBuildError, ToolValidationError};
 use crate::sanitize::{
@@ -480,8 +480,14 @@ impl ToolAdapter for CargoAuditAdapter {
 
         let mut argv = vec![OsString::from("cargo"), OsString::from("audit")];
         if !has_db {
+            let db_path = inv
+                .env_vars
+                .get("CARGO_HOME")
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| format!("{}/advisory-db", v.trim().trim_end_matches('/')))
+                .unwrap_or_else(|| resolve_worker_state_subpath(".cargo/advisory-db"));
             argv.push(OsString::from("--db"));
-            argv.push(OsString::from("/var/lib/action-runner/.cargo/advisory-db"));
+            argv.push(OsString::from(db_path));
         }
         if !has_no_fetch {
             argv.push(OsString::from("--no-fetch"));
@@ -492,15 +498,18 @@ impl ToolAdapter for CargoAuditAdapter {
         Ok(argv)
     }
 
-    fn sandbox_profile(&self, _inv: &ToolInvocation) -> SandboxProfileRequirement {
+    fn sandbox_profile(&self, inv: &ToolInvocation) -> SandboxProfileRequirement {
+        let db_path = inv
+            .env_vars
+            .get("CARGO_HOME")
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| format!("{}/advisory-db", v.trim().trim_end_matches('/')))
+            .unwrap_or_else(|| resolve_worker_state_subpath(".cargo/advisory-db"));
         SandboxProfileRequirement {
             allow_network: false,
             allowed_egress_hosts: Vec::new(),
             writable_dirs: Vec::new(),
-            readable_dirs: vec![
-                ".".to_string(),
-                "/var/lib/action-runner/.cargo/advisory-db".to_string(),
-            ],
+            readable_dirs: vec![".".to_string(), db_path],
             exec_binaries: vec!["cargo".to_string(), "cargo-audit".to_string()],
             required_memlock_kb: 65_536,
         }
@@ -700,15 +709,18 @@ impl ToolAdapter for CargoMiriAdapter {
         Ok(argv)
     }
 
-    fn sandbox_profile(&self, _inv: &ToolInvocation) -> SandboxProfileRequirement {
+    fn sandbox_profile(&self, inv: &ToolInvocation) -> SandboxProfileRequirement {
+        let rustup_home = inv
+            .env_vars
+            .get("RUSTUP_HOME")
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| v.trim().to_string())
+            .unwrap_or_else(|| resolve_worker_state_subpath(".rustup"));
         SandboxProfileRequirement {
             allow_network: false,
             allowed_egress_hosts: Vec::new(),
             writable_dirs: vec!["target".to_string()],
-            readable_dirs: vec![
-                ".".to_string(),
-                "/var/lib/action-runner/.rustup".to_string(),
-            ],
+            readable_dirs: vec![".".to_string(), rustup_home],
             exec_binaries: vec![
                 "cargo".to_string(),
                 "cargo-miri".to_string(),
