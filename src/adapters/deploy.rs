@@ -2151,6 +2151,40 @@ impl CargoRunner for SystemCargoRunner {
             }
         }
 
+        // Publishing contacts the registry endpoint and writes sparse-index metadata;
+        // clear CARGO_NET_OFFLINE and isolate CARGO_HOME when inherited home is read-only.
+        cmd.env_remove("CARGO_NET_OFFLINE");
+        let cargo_home_writable = std::env::var_os("CARGO_HOME").is_some_and(|dir| {
+            let probe =
+                PathBuf::from(dir).join(format!(".mu-publish-probe-{}", std::process::id()));
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&probe)
+            {
+                Ok(_) => {
+                    let _ = fs::remove_file(&probe);
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        let _isolated_home = if cargo_home_writable {
+            None
+        } else {
+            let temp =
+                CleanRoomTempDir::create().map_err(|err| DeployError::PublishCommandFailed {
+                    package: req.package_name.clone(),
+                    exit_code: -1,
+                    stderr: format!("failed to create isolated publish CARGO_HOME: {err}"),
+                })?;
+            let cargo_home = temp.path().join("cargo_home");
+            fs::create_dir_all(&cargo_home)?;
+            cmd.env("CARGO_HOME", &cargo_home);
+            cmd.env("CARGO_TARGET_DIR", req.workspace_root.join("target"));
+            Some(temp)
+        };
+
         let output = cmd.output()?;
         let exit_code = output.status.code().unwrap_or(-1);
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();

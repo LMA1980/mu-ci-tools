@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use crate::adapter::{
     SandboxProfileRequirement, ToolAdapter, ToolExecutionMetrics, ToolInvocation,
 };
-use crate::adapters::common::parse_flag_value;
+use crate::adapters::common::{parse_flag_value, resolve_worker_state_subpath};
 use crate::error::{MetricParseError, ToolBuildError, ToolValidationError};
 use crate::sanitize::{
     validate_invocation_base, validate_path_within_working_dir, validate_safe_relative_path,
@@ -121,7 +121,7 @@ impl ToolAdapter for MdformatAdapter {
             } else {
                 vec![".".to_string()]
             },
-            readable_dirs: vec![".".to_string(), "/var/lib/action-runner/.local".to_string()],
+            readable_dirs: vec![".".to_string(), resolve_worker_state_subpath(".local")],
             exec_binaries: vec!["mdformat".to_string(), "python3".to_string()],
             required_memlock_kb: 32_768,
         }
